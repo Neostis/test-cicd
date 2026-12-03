@@ -1,6 +1,6 @@
 # Dependency update PRs. Security alerts and security-update PRs are switched on in the
 # repository settings (admin) and only scan the default branch; these version-update PRs
-# target dev, where the code lives.
+# target dev, where the code lives (test repo trigger).
 version: 2
 updates:
   - package-ecosystem: npm
