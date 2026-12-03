@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CHECKS,
-  GITHUB_ACTIONS_APP_ID,
+  RELEASE_BRANCHES,
+  RELEASE_ENV,
+  RELEASE_KEY_SECRET,
   rulesets,
   settingsPlan,
 } from "../repo-settings.mjs";
@@ -44,22 +46,45 @@ test("environment branches never squash and do not require the dev-only title ch
   assert.ok(!contexts.includes(CHECKS.title));
 });
 
-test("only GitHub Actions may create, move or delete v* tags", () => {
+test("only the release deploy key may create, move or delete v* tags", () => {
   const tags = byName("release-tags");
   assert.equal(tags.target, "tag");
   assert.deepEqual(tags.conditions.ref_name.include, ["refs/tags/v*"]);
+  // The GitHub Actions app is rejected as a bypass actor outside its owner org (HTTP 422).
   assert.deepEqual(tags.bypass_actors, [
-    {
-      actor_id: GITHUB_ACTIONS_APP_ID,
-      actor_type: "Integration",
-      bypass_mode: "always",
-    },
+    { actor_id: null, actor_type: "DeployKey", bypass_mode: "always" },
   ]);
   assert.deepEqual(tags.rules.map((r) => r.type).sort(), [
     "creation",
     "deletion",
     "update",
   ]);
+});
+
+test("the release workflow pushes tags with the deploy key from the release environment", () => {
+  const wf = readFileSync(
+    new URL("../../../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(wf, new RegExp(`^ {4}environment: ${RELEASE_ENV}$`, "m"));
+  assert.match(
+    wf,
+    new RegExp(`ssh-key: \\$\\{\\{ secrets\\.${RELEASE_KEY_SECRET} \\}\\}`),
+  );
+  const steps = settingsPlan({ repo: "org/r" });
+  const env = steps.find(
+    (s) => s.path === `repos/org/r/environments/${RELEASE_ENV}`,
+  );
+  assert.deepEqual(env.body.deployment_branch_policy, {
+    protected_branches: false,
+    custom_branch_policies: true,
+  });
+  assert.deepEqual(
+    steps
+      .filter((s) => s.method === "UPSERT_BRANCH_POLICY")
+      .map((s) => s.body.name),
+    RELEASE_BRANCHES,
+  );
 });
 
 test("approvals are configurable for a solo test repository", () => {
