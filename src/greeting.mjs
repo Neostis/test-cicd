@@ -1,2 +1,2 @@
 // Greeting helper.
-export const greet = (n) => `Hello, ${n}!`;
+export const greet = (n) => `Hello, ${String(n).trim()}!`;
