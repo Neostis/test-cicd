@@ -1,0 +1,27 @@
+name: Checks (stub)
+# Stub with the same job ids as the real aws-dev-checks.yml (validate, frontend-regression)
+# so the rulesets' required checks can be exercised without the application code.
+on:
+  pull_request:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm audit --audit-level=high || echo "audit findings expected in this test repo"
+      - run: node --test scripts/release/test/*.test.mjs scripts/github/test/*.test.mjs
+  frontend-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: test -f src/greeting.mjs || echo "no app yet"

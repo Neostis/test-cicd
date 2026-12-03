@@ -1,0 +1,38 @@
+# Dependency update PRs. Security alerts and security-update PRs are switched on in the
+# repository settings (admin) and only scan the default branch; these version-update PRs
+# target dev, where the code lives.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/services/business-api"
+      - "/infra"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    # PR titles must follow the commit conventions (see .github/workflows/pr-title.yml).
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # Majors (vite 8, TypeScript 7, mongodb 7, vite-plugin-pwa 2, ...) are planned upgrades.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: monthly
+      timezone: Asia/Bangkok
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
