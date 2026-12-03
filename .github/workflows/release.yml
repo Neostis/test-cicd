@@ -1,0 +1,59 @@
+name: Release
+# sit: create the next vX.Y.Z tag and a GitHub Release with generated notes.
+# uat/main: the same code as an existing tag is a promotion (record it on that release);
+#           different code is a hotfix and gets the next patch tag.
+# No deployment happens here. Rules and tests: scripts/release/.
+# Tags are pushed with the deploy key in the "release" environment (only sit/uat/main may
+# use it); the release-tags ruleset blocks everyone else. Setup: scripts/github/repo-settings.mjs.
+on:
+  push:
+    branches: [sit, uat, main]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Plan release
+        id: plan
+        run: >
+          node scripts/release/release.mjs plan
+          --env "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/release"
+      - name: Create tag and release
+        if: steps.plan.outputs.action == 'create'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Release $VERSION"
+          git push origin "refs/tags/$VERSION"
+          if [ "$GITHUB_REF_NAME" = main ]; then flags=(--latest); else flags=(--prerelease); fi
+          gh release create "$VERSION" --verify-tag --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/release/notes.md" "${flags[@]}"
+      - name: Record promotion
+        if: steps.plan.outputs.action == 'promote'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          gh release view "$VERSION" --json body --jq .body > "$RUNNER_TEMP/release/current.md"
+          node scripts/release/release.mjs promote-notes --env "$GITHUB_REF_NAME" \
+            < "$RUNNER_TEMP/release/current.md" > "$RUNNER_TEMP/release/updated.md"
+          if [ "$GITHUB_REF_NAME" = main ]; then flags=(--prerelease=false --latest); else flags=(); fi
+          gh release edit "$VERSION" --notes-file "$RUNNER_TEMP/release/updated.md" "${flags[@]}"
