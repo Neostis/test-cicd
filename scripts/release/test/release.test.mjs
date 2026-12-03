@@ -197,6 +197,13 @@ test("plans releases across sit, uat and hotfixes in a real git repo", () => {
     assert.deepEqual([p.action, p.version], ["create", "v0.1.3"]);
     assert.deepEqual(p.notIncluded, ["v0.1.2"], "uat hotfix not merged back");
     assert.match(p.notes, /\nNot included: v0\.1\.2 \(/);
+    r.git("tag", "-a", "v0.1.3", "-m", "v0.1.3");
+
+    // the warning stays until the hotfix is merged back, then disappears
+    r.commit("fix: yet another fix on sit");
+    assert.deepEqual(at("sit").notIncluded, ["v0.1.2"]);
+    r.git("cherry-pick", "v0.1.2^{commit}"); // same patch as a squash back-merge
+    assert.deepEqual(at("sit").notIncluded, []);
 
     // a feature bumps minor
     r.commit("feat: payments page");
