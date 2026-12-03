@@ -74,7 +74,7 @@ test("lints pull request titles", () => {
 test("renders formal notes: section order, no empty sections, no emoji", () => {
   const commits = [
     ["1111111aaaa", "fix: preserve login navigation"],
-    ["2222222bbbb", "feat: start journey with passport"],
+    ["2222222bbbb", "feat: start journey with passport (#12)"],
     ["3333333cccc", "docs: update handoff"],
     ["4444444dddd", "Quick tweak"],
     ["5555555eeee", "feat!: require re-authentication"],
@@ -107,7 +107,7 @@ test("renders formal notes: section order, no empty sections, no emoji", () => {
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])));
   assert.ok(!notes.includes("## Changed"));
   assert.ok(!notes.includes("handoff"));
-  assert.match(notes, /- Start journey with passport \(2222222\)/);
+  assert.match(notes, /- Start journey with passport \(#12, 2222222\)\n/);
   assert.match(notes, /- Quick tweak \(4444444\)/);
   assert.doesNotMatch(notes, /[^\x00-\x7F]/);
 });
@@ -195,6 +195,8 @@ test("plans releases across sit, uat and hotfixes in a real git repo", () => {
     r.commit("fix: another fix on sit");
     p = at("sit");
     assert.deepEqual([p.action, p.version], ["create", "v0.1.3"]);
+    assert.deepEqual(p.notIncluded, ["v0.1.2"], "uat hotfix not merged back");
+    assert.match(p.notes, /\nNot included: v0\.1\.2 \(/);
 
     // a feature bumps minor
     r.commit("feat: payments page");

@@ -122,16 +122,29 @@ export function bumpLevel(commits) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function renderNotes({ version, previous, date, env, repo, commits }) {
+// "Add greeting (#2)" + hash -> "- Add greeting (#2, c52cf75)"
+function entry(text, hash) {
+  const pr = / \((#\d+)\)$/.exec(text);
+  const refs = [pr?.[1], hash.slice(0, 7)].filter(Boolean).join(", ");
+  return `- ${cap(pr ? text.slice(0, pr.index) : text)} (${refs})`;
+}
+
+export function renderNotes({
+  version,
+  previous,
+  date,
+  env,
+  repo,
+  commits,
+  notIncluded = [],
+}) {
   const groups = new Map(SECTIONS.map((s) => [s, []]));
   for (const c of commits) {
     const section = c.parsed ? sectionOf(c.parsed) : "Other Changes";
     if (!section) continue;
     groups
       .get(section)
-      .push(
-        `- ${cap(c.parsed ? c.parsed.text : c.subject.trim())} (${c.hash.slice(0, 7)})`,
-      );
+      .push(entry(c.parsed ? c.parsed.text : c.subject.trim(), c.hash));
   }
   const range = `${previous}...${version}`;
   const lines = [
@@ -144,6 +157,10 @@ export function renderNotes({ version, previous, date, env, repo, commits }) {
   if (previous)
     lines.push(
       `Full changelog: ${repo ? `https://github.com/${repo}/compare/${range}` : range}`,
+    );
+  if (notIncluded.length)
+    lines.push(
+      `Not included: ${notIncluded.join(", ")} (released from another branch and not merged back)`,
     );
   const listed = SECTIONS.filter((s) => groups.get(s).length);
   if (!listed.length)
@@ -226,7 +243,15 @@ export function plan({ env, cwd = process.cwd(), date, repo = null }) {
         }
       : { action: "promote", version: sameTree };
 
-  const previous = highest(list("--merged", "HEAD"));
+  const merged = list("--merged", "HEAD");
+  const previous = highest(merged);
+  // Newer releases this branch does not contain, e.g. a uat hotfix not merged back to dev.
+  const notIncluded = all
+    .filter((t) => !merged.includes(t))
+    .filter((t) => !previous || cmp(parseTag(t), parseTag(previous)) > 0)
+    .map(parseTag)
+    .sort(cmp)
+    .map(fmt);
   const commits = commitsSince(git, previous);
   const level = bumpLevel(commits);
   const taken = new Set(all);
@@ -238,7 +263,16 @@ export function plan({ env, cwd = process.cwd(), date, repo = null }) {
     version,
     previous,
     level,
-    notes: renderNotes({ version, previous, date, env, repo, commits }),
+    notIncluded,
+    notes: renderNotes({
+      version,
+      previous,
+      date,
+      env,
+      repo,
+      commits,
+      notIncluded,
+    }),
   };
 }
 
@@ -275,6 +309,11 @@ function main() {
       mkdirSync(out, { recursive: true });
       if (result.notes) writeFileSync(join(out, "notes.md"), result.notes);
     }
+    if (result.notIncluded?.length)
+      console.log(
+        `::warning::${result.version} does not contain ${result.notIncluded.join(", ")}. ` +
+          "Merge those releases back into dev.",
+      );
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
