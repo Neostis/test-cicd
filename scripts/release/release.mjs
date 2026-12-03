@@ -245,10 +245,20 @@ export function plan({ env, cwd = process.cwd(), date, repo = null }) {
 
   const merged = list("--merged", "HEAD");
   const previous = highest(merged);
-  // Newer releases this branch does not contain, e.g. a uat hotfix not merged back to dev.
+  // Releases whose changes this branch does not contain, e.g. a uat hotfix that was not
+  // merged back to dev. Compared by patch content, so a squash back-merge of a single
+  // hotfix commit counts as included.
+  const missing = (t) =>
+    git(
+      "log",
+      "--right-only",
+      "--cherry-pick",
+      "--no-merges",
+      "--format=%H",
+      `HEAD...${t}`,
+    ) !== "";
   const notIncluded = all
-    .filter((t) => !merged.includes(t))
-    .filter((t) => !previous || cmp(parseTag(t), parseTag(previous)) > 0)
+    .filter((t) => !merged.includes(t) && missing(t))
     .map(parseTag)
     .sort(cmp)
     .map(fmt);
