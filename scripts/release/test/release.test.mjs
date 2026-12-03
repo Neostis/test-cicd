@@ -202,7 +202,12 @@ test("plans releases across sit, uat and hotfixes in a real git repo", () => {
     // the warning stays until the hotfix is merged back, then disappears
     r.commit("fix: yet another fix on sit");
     assert.deepEqual(at("sit").notIncluded, ["v0.1.2"]);
+    r.git("checkout", "-q", "-b", "probe");
     r.git("cherry-pick", "v0.1.2^{commit}"); // same patch as a squash back-merge
+    assert.deepEqual(at("sit").notIncluded, []);
+    r.git("checkout", "-q", "sit");
+    // a conflict-resolved back-merge has a different patch: declared in the message
+    r.commit("fix: merge back hotfix\n\nMerged-back: v0.1.2");
     assert.deepEqual(at("sit").notIncluded, []);
 
     // a feature bumps minor

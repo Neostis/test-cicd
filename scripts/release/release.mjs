@@ -246,9 +246,16 @@ export function plan({ env, cwd = process.cwd(), date, repo = null }) {
   const merged = list("--merged", "HEAD");
   const previous = highest(merged);
   // Releases whose changes this branch does not contain, e.g. a uat hotfix that was not
-  // merged back to dev. Compared by patch content, so a squash back-merge of a single
-  // hotfix commit counts as included.
+  // merged back to dev. Included if: an ancestor, the same patch content (squash
+  // back-merge of a clean hotfix), or a commit message line "Merged-back: vX.Y.Z" (for
+  // back-merges that needed conflict resolution; put it in the PR description).
+  const declared = new Set(
+    [...git("log", "--format=%B", "HEAD").matchAll(/^Merged-back:(.+)$/gm)]
+      .flatMap((m) => m[1].split(/[\s,]+/))
+      .filter(Boolean),
+  );
   const missing = (t) =>
+    !declared.has(t) &&
     git(
       "log",
       "--right-only",
@@ -322,7 +329,7 @@ function main() {
     if (result.notIncluded?.length)
       console.log(
         `::warning::${result.version} does not contain ${result.notIncluded.join(", ")}. ` +
-          "Merge those releases back into dev.",
+          'Merge them back into dev; if conflicts were resolved, add a line "Merged-back: <tag>" to the PR description.',
       );
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
